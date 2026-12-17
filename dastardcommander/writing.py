@@ -44,6 +44,12 @@ class WritingControl(QtWidgets.QWidget):
 
     def handleWritingMessage(self, message):
         print(message)
+        for box, varname in zip(
+            (self.checkBox_LJH22, self.checkBox_Arrow, self.checkBox_OFF), ("WriteLJH22", "WriteArrows", "WriteOFF")
+        ):
+            if varname in message:
+                box.setChecked(message[varname])
+
         if message["Active"]:
             if len(message["FilenamePattern"]) > 0:
                 # FilenamePattern is a format strings such as /a/b/c/c_run0000_%s.%s
@@ -132,11 +138,6 @@ class WritingControl(QtWidgets.QWidget):
         self.fileNameExampleEdit.setText(exampleFilename)
         self.writingCommentsButton.setEnabled(True)
         self.writingPauseButton.setEnabled(True)
-        for box, varname in zip(
-            (self.checkBox_LJH22, self.checkBox_Arrow, self.checkBox_OFF), ("WriteLJH22", "WriteArrows", "WriteOFF")
-        ):
-            if varname in message:
-                box.setChecked(message[varname])
         self.updateWritingActiveMessages()
 
     @pyqtSlot()
