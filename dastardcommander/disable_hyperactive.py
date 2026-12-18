@@ -1,13 +1,12 @@
 import os
 import time
 import numpy as np
-import PyQt5
+import PyQt5.uic
 from PyQt5 import QtCore, QtWidgets, QtGui
 from PyQt5.QtCore import pyqtSlot, pyqtSignal
 
 
 class DisableHyperDialog(QtWidgets.QDialog):
-
     dataComplete = pyqtSignal()
 
     def __init__(self, parent=None):
@@ -19,7 +18,8 @@ class DisableHyperDialog(QtWidgets.QDialog):
 
         self.textBrowser.setReadOnly(True)
         self.startButton.clicked.connect(self.startConfiguration)
-#         self.dataComplete.connect(self.finishConfiguration)
+
+    #         self.dataComplete.connect(self.finishConfiguration)
 
     @pyqtSlot()
     def startConfiguration(self):
@@ -29,29 +29,29 @@ class DisableHyperDialog(QtWidgets.QDialog):
         self.startButton.setDisabled(True)
 
         self.textBrowser.clear()
-        self.cursor = self.textBrowser.textCursor()
+        self.text_cursor = self.textBrowser.textCursor()
 
-        self.thread = QtCore.QThread()
+        self.worker_thread = QtCore.QThread()
         positive = self.positivePulseButton.isChecked()
         threshold = self.levelSpinBox.value()
         messages = 5
         self.progressBar.setMaximum(messages)
         self.worker = DisableHyperWorker(self.dcom, positive, threshold, messages)
-        self.worker.moveToThread(self.thread)
+        self.worker.moveToThread(self.worker_thread)
 
-        self.worker.finished.connect(self.thread.quit)
+        self.worker.finished.connect(self.worker_thread.quit)
         self.worker.finished.connect(self.worker.deleteLater)
         self.worker.finished.connect(self.dcom.triggerTab.updateDisabledList)
         self.worker.message.connect(self.displaySteps)
         self.worker.progress.connect(self.updateProgress)
 
-        self.thread.started.connect(self.worker.run)
-        self.thread.finished.connect(self.thread.deleteLater)
-        self.thread.start()
+        self.worker_thread.started.connect(self.worker.run)
+        self.worker_thread.finished.connect(self.worker_thread.deleteLater)
+        self.worker_thread.start()
 
     @pyqtSlot(str)
     def displaySteps(self, message):
-        self.cursor.insertText(message)
+        self.text_cursor.insertText(message)
 
     @pyqtSlot()
     def updateProgress(self):

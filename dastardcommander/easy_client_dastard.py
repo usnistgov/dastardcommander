@@ -1,3 +1,5 @@
+from numpy.typing import NDArray
+
 from . import rpc_client_for_easy_client
 import collections
 import json
@@ -47,8 +49,9 @@ class EasyClientDastard:
         self.host = host
         self.baseport = baseport
         self.context = zmq.Context()
-        self.samplePeriod = None  # learn this from first observed data packet
+        self.samplePeriod: float | None = None  # learn this from first observed data packet
         self._restoredOldTriggerSettings = False
+        self.numRows: int = 1
         if setupOnInit:
             self.setupAndChooseChannels()
 
@@ -87,6 +90,7 @@ class EasyClientDastard:
                 print(f"messages seen so far = {self.messagesSeen}")
             if all([self.messagesSeen[t] > 0 for t in ["STATUS", "LANCERO", "SIMPULSE"]]):
                 if self.sourceName == "Lancero":
+                    assert self.sequenceLength
                     self.numRows = self.sequenceLength
                     assert self.numRows is not None
                     self.numColumns = self.numChannels // (2 * self.numRows)
@@ -125,16 +129,22 @@ class EasyClientDastard:
             self.sequenceLength = self.numChannels
         if topic == "LANCERO" and self.sourceName == "Lancero":
             self.nSamp = d["DastardOutput"]["Nsamp"]
-            self.clockMhz = d["DastardOutput"]["ClockMHz"]
-            self.sequenceLength = d["DastardOutput"]["SequenceLength"]
-            self.linePeriod = d["DastardOutput"]["Lsync"]
+            self.clockMhz = float(d["DastardOutput"]["ClockMHz"])
+            self.sequenceLength = int(d["DastardOutput"]["SequenceLength"])
+            self.linePeriod = int(d["DastardOutput"]["Lsync"])
+            self.linePeriodSeconds = self.linePeriod / self.clockMhz
+            self.samplePeriod = self.linePeriodSeconds * self.numRows
+        else:
+            self.numRows = 1
+
         if topic == "RESONATOR" and self.sourceName == "Resonator":
             self.nSamp = None
             self.numColumns = self.numChannels
-            self.numRows = 1
             self.sequenceLength = None
             self.linePeriod = None
             self.clockMhz = None
+            self.linePeriodSeconds = None
+            self.samplePeriod = 8e-6
         if topic == "TRIGGER":
             self._oldTriggerDict = d[0]
 
@@ -143,12 +153,6 @@ class EasyClientDastard:
         self._connectRPC()
         self._connectStatusSub()
         self._getStatus()
-        if self.sourceName == "Lancero":
-            self.linePeriodSeconds = self.linePeriod / self.clockMhz
-            self.samplePeriod = self.linePeriodSeconds * self.numRows
-        elif self.sourceName == "Resonator":
-            self.linePeriodSeconds = None
-            self.samplePeriod = 8e-6
 
         print(self)
 
@@ -175,17 +179,25 @@ class EasyClientDastard:
         }
         self.rpc.call("SourceControl.ConfigureMixFraction", config)
 
+    def setMixChannel(self, channum: int, fraction: float = 0.5):
+        raise NotImplementedError("EasyClientDastard.setMixChannel does not yet operate")
+
     def requestData(self, nsamples):
         # config = {"N": int(nsamples)}
         result_npz_path = self.rpc.call("SourceControl.StoreRawDataBlock", nsamples)
         return result_npz_path
 
-    def getNewData(self, npts):
+    def getNewData(self, npts: int, sendMode: str | int | None = None) -> NDArray:
+        if sendMode:
+            raise NotImplementedError("EasyClientDastard.getNewData does not support sendMode argument")
         npz_filename = self.requestData(npts)
         # wait for the file to exist
 
         tstart = time.time()
-        expect_s = self.samplePeriod * npts
+        if self.samplePeriod:
+            expect_s = self.samplePeriod * npts
+        else:
+            expect_s = 1e-5 * npts
         too_long_s = 1.1 * expect_s + 5
         while not os.path.isfile(npz_filename):
             time.sleep(0.1)
@@ -203,7 +215,7 @@ class EasyClientDastard:
         return self.numColumns
 
     @property
-    def nrow(self):
+    def nrow(self) -> int:
         return self.numRows
 
     @property
@@ -219,8 +231,10 @@ class EasyClientDastard:
         return self.linePeriod
 
     @property
-    def sample_rate(self):
-        return 1 / self.samplePeriod
+    def sample_rate(self) -> float:
+        if self.samplePeriod:
+            return 1.0 / self.samplePeriod
+        return 1.0
 
     def __repr__(self):
         return (
@@ -239,7 +253,7 @@ if __name__ == "__main__":
         sendModes = [0]
         sendModes = ["raw", 0, 1, 2]
         for sendMode in sendModes:
-            data = c.getNewData(delaySeconds=0.001, minimumNumPoints=6000, sendMode=sendMode)
+            data = c.getNewData(npts=6000, sendMode=sendMode)
             plt.figure()
             plt.plot(data[0, 0, :, 0], label="err (lastind 0)")
             plt.plot(data[0, 0, :, 1], label="fb (lastind 1)")
@@ -254,14 +268,14 @@ if __name__ == "__main__":
             plt.figure()
             for mixFraction in mixFractions:
                 c.setMixChannel(1, mixFraction)
-                data = c.getNewData(0.1)
+                data = c.getNewData(1000)
                 plt.plot(data[0, 0, :, 1], label=f"mixFrac {mixFraction}")
             plt.legend()
             plt.ylabel("fb (lastind = 1)")
             plt.figure()
             for mixFraction in mixFractions:
                 c.setMixChannel(1, 0.0001)
-                data = c.getNewData(0.1)
+                data = c.getNewData(1000)
                 plt.plot(data[0, 0, :, 0], label=f"mixFrac {mixFraction}")
             plt.ylabel("err (lastind = 0)")
             plt.legend()

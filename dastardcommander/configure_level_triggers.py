@@ -2,7 +2,7 @@ import os
 import time
 import numpy as np
 import struct
-import PyQt5
+import PyQt5.uic
 from PyQt5 import QtCore, QtWidgets, QtGui
 from PyQt5.QtCore import pyqtSlot, pyqtSignal
 from . import status_monitor
@@ -52,34 +52,32 @@ class LevelTrigConfig(QtWidgets.QDialog):
         threshold = self.levelSpinBox.value()
         self.recordsPerChan = 40
 
-        self.cursor = self.textBrowser.textCursor()
-        self.cursor.insertText(f"Configuring level triggers at (baseline{threshold:+d}) ...\n")
+        self.text_cursor = self.textBrowser.textCursor()
+        self.text_cursor.insertText(f"Configuring level triggers at (baseline{threshold:+d}) ...\n")
         self.save_quiet = "TRIGGER" in self.dcom.quietTopics
         if not self.save_quiet:
             self.dcom.quietTopics.add("TRIGGER")
             print("Will suppress printing of TRIGGER status until level triggers are configured.")
 
-        self.cursor.insertText("1) Stopping all triggers.\n")
+        self.text_cursor.insertText("1) Stopping all triggers.\n")
         # prev_trig_state = self.dcom.triggerTab.trigger_state.copy()
         if not self.turnOffAllTriggers():
-            self.cursor.insertText("X  Failed: no channels known.\n")
+            self.text_cursor.insertText("X  Failed: no channels known.\n")
             return
 
-        self.cursor.insertText("2) Turning on 50 ms autotriggers.\n")
+        self.text_cursor.insertText("2) Turning on 50 ms autotriggers.\n")
         channels_to_configure = self.dcom.triggerTabSimple.channelIndicesSignalOnly(exclude_blocked=True)
         if not self.startAutoTriggers(channels_to_configure):
-            self.cursor.insertText("X  Failed: no channels known.\n")
+            self.text_cursor.insertText("X  Failed: no channels known.\n")
             return
 
         # 3) Collect baseline level data
-        self.cursor.insertText("3) Collecting baseline data (may take several seconds).\n")
+        self.text_cursor.insertText("3) Collecting baseline data (may take several seconds).\n")
         self.launchRecordMonitor(channels_to_configure)
 
     def launchRecordMonitor(self, channels_to_configure):
         positive = self.positivePulseButton.isChecked()
-        self.channels_seen = {
-            id: BaselineFinder(positive, self.recordsPerChan) for id in channels_to_configure
-        }
+        self.channels_seen = {id: BaselineFinder(positive, self.recordsPerChan) for id in channels_to_configure}
         self.nchanIncomplete = len(channels_to_configure)
         self.progressBar.setMaximum(self.recordsPerChan * self.nchanIncomplete)
         self.zmqthread = QtCore.QThread()
@@ -98,9 +96,9 @@ class LevelTrigConfig(QtWidgets.QDialog):
         """
 
         # 4) Set level triggers (but turn them off first)
-        self.cursor.insertText("4) Done with baseline data.  Stopping all triggers.\n")
+        self.text_cursor.insertText("4) Done with baseline data.  Stopping all triggers.\n")
         self.turnOffAllTriggers()
-        self.cursor.insertText("5) Sending all level triggers\n")
+        self.text_cursor.insertText("5) Sending all level triggers\n")
         positive = self.positivePulseButton.isChecked()
         threshold = self.levelSpinBox.value()
         if not positive:
@@ -121,7 +119,7 @@ class LevelTrigConfig(QtWidgets.QDialog):
         if not self.save_quiet:
             delay = 5000  # ms
             QtCore.QTimer.singleShot(delay, self.endSilentTRIGGER)
-        self.cursor.insertText("Done! You may close this window.\n")
+        self.text_cursor.insertText("Done! You may close this window.\n")
 
     @pyqtSlot()
     def endSilentTRIGGER(self):
@@ -129,14 +127,14 @@ class LevelTrigConfig(QtWidgets.QDialog):
         self.dcom.quietTopics.remove("TRIGGER")
 
     @pyqtSlot()
-    def done(self, dialogCode):
+    def done(self, a0: int):
         """Cleanly close the zmqlistener before closing the dialog."""
         if self.zmqlistener is not None:
             self.zmqlistener.running = False
         if self.zmqthread is not None:
             self.zmqthread.quit()
             self.zmqthread.wait()
-        super().done(dialogCode)
+        super().done(a0)
 
     def turnOffAllTriggers(self):
         """Configure all triggers to be completely off."""
@@ -171,7 +169,7 @@ class LevelTrigConfig(QtWidgets.QDialog):
 
         It ingests the data and feeds it to the BaselineFinder object for the channel.
         """
-        try:
+        try:  # ruff: ignore[too-many-statements-in-try-clause]
             values = struct.unpack(self.header_fmt, header)
             chanidx = values[0]
             blf = self.channels_seen[chanidx]

@@ -3,7 +3,7 @@ import itertools
 import socket
 from PyQt5 import QtWidgets
 
-DEBUG = True
+DEBUG: bool = True
 
 
 class JSONClient:

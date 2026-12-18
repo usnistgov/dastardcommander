@@ -418,6 +418,7 @@ class MainWindow(QtWidgets.QMainWindow):  # noqa: PLR0904
         self.statusMainLabel = QtWidgets.QLabel("Server not running. ")
         self.statusFreshLabel = QtWidgets.QLabel("")
         sb = self.statusBar()
+        assert sb is not None
         sb.addWidget(self.statusMainLabel)
         sb.addWidget(self.statusFreshLabel)
 
@@ -484,14 +485,14 @@ class MainWindow(QtWidgets.QMainWindow):  # noqa: PLR0904
                 color("orange")
 
     @pyqtSlot()
-    def closeEvent(self, event):
+    def closeEvent(self, a0):
         """Cleanly close the zmqlistener and block certain signals in the
         trigger config widget."""
         self.triggerTab._closing()
         self.zmqlistener.running = False
         self.zmqthread.quit()
         self.zmqthread.wait()
-        event.accept()
+        a0.accept()
         self.observeWindow.hide()  # prevents close hanging due to still visible observeWindow
 
     @pyqtSlot()
@@ -1158,7 +1159,7 @@ class MainWindow(QtWidgets.QMainWindow):  # noqa: PLR0904
         ctx = zmq.Context()  # just create a new context each time so we dont need to keep track of it
         cringe = ctx.socket(zmq.REQ)
         cringe.LINGER = 0  # ms
-        cringe.RCVTIMEO = 30 * 1000  # ms
+        cringe.RCVTIMEO = int(30 * 1000)  # ms
         cringe_addr = f"tcp://{cringe_address}:{cringe_port}"
         cringe.connect(cringe_addr)
         print(f"connect to cringe at {cringe_addr}")
@@ -1170,8 +1171,8 @@ class MainWindow(QtWidgets.QMainWindow):  # noqa: PLR0904
             message = f"reply={reply}"
             success = True
         except zmq.Again:
-            message = f"Socket timeout, timeout = {cringe.RCVTIMEO / 1000} s"
-            print(message)
+            timeout = int(cringe.RCVTIMEO) / 1e3
+            print(f"Socket timeout from cringe, {timeout=:.2f} seconds")
             success = False
         if not success:
             resultBox = QtWidgets.QMessageBox(self)
@@ -1227,7 +1228,7 @@ class MainWindow(QtWidgets.QMainWindow):  # noqa: PLR0904
             return
 
         print("Reading inverted/disabled channel list from ", filename)
-        try:
+        try:  # ruff: ignore[too-many-statements-in-try-clause]
             with open(filename, "r", encoding="ascii") as fp:
                 if filename.endswith("json"):
                     obj = json.load(fp)
@@ -1299,7 +1300,7 @@ def squeeze_whitespace(s):
 
 def version_message():
     "Convert auto-generated __version__ into a 4-line version message."
-    try:
+    try:  # ruff: ignore[too-many-statements-in-try-clause]
         parts = __version__.split("+")
         ver = parts[0]
         gd = ""
