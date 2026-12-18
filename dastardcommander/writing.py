@@ -1,11 +1,9 @@
-# Qt5 imports
-import PyQt5.uic
-from PyQt5.QtCore import pyqtSlot
-from PyQt5 import QtWidgets
-
-# other non  user imports
-import numpy as np
 import os
+
+import numpy as np
+import PyQt5.uic
+from PyQt5 import QtWidgets
+from PyQt5.QtCore import pyqtSlot
 
 
 class WritingControl(QtWidgets.QWidget):
