@@ -41,6 +41,7 @@ from . import writing
 from . import projectors
 from . import observe
 from . import workflow
+from .microscope_endpoint import get_microscope_endpoint
 
 try:
     from ._version import version as __version__
@@ -496,11 +497,11 @@ class MainWindow(QtWidgets.QMainWindow):  # noqa: PLR0904
     @pyqtSlot()
     def launchMicroscope(self):
         """Launch one instance of microscope. It must be on $PATH."""
+        args = ["microscope"]
+        if not self.sourceIsTDM:
+            args.append("--no-error-channel")
+        args.append(get_microscope_endpoint(self.host, self.port))
         try:
-            args = ["microscope"]
-            if not self.sourceIsTDM:
-                args.append("--no-error-channel")
-            args.append(f"tcp://{self.host}:{self.port + 2}")
             sps = subprocess.Popen(args)
             self.microscopes.append(sps)
         except OSError as e:
